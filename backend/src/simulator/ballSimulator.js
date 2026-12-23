@@ -1,5 +1,6 @@
 
 const prisma = require('../config/prisma');
+const { broadcastBall } = require('../websocket/socketServer');
 
 const MATCH_ID = 'demo';
 const INTERVAL = 3000;
@@ -27,16 +28,15 @@ async function simulateBall() {
 
   if (!match || match.status !== 'LIVE') return;
 
+  // Sequence number is unique across the entire match.
   const lastBall = await prisma.ball.findFirst({
-    where: {
-      matchId: MATCH_ID,
-      innings: match.innings
-    },
+    where: { matchId: MATCH_ID },
     orderBy: { seq: 'desc' }
   });
 
   const seq = (lastBall?.seq || 0) + 1;
 
+  // Count only legal deliveries in the current innings.
   const legalBalls = await prisma.ball.count({
     where: {
       matchId: MATCH_ID,
@@ -61,6 +61,9 @@ async function simulateBall() {
       wicket: delivery.wicket
     }
   });
+
+  // Broadcast the newly stored delivery to connected fans.
+  broadcastBall(ball);
 
   const updatedLegalBalls =
     legalBalls + (delivery.legalDelivery ? 1 : 0);

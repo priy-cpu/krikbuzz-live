@@ -14,6 +14,9 @@ async function getScoreboard(matchId) {
     where: {
       matchId,
       innings: match.innings
+    },
+    orderBy: {
+      seq: 'asc'
     }
   });
 
@@ -22,7 +25,9 @@ async function getScoreboard(matchId) {
     0
   );
 
-  const wickets = balls.filter(ball => ball.wicket).length;
+  const wickets = balls.filter(
+    ball => ball.wicket
+  ).length;
 
   const legalBalls = balls.filter(
     ball => ball.legalDelivery
