@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import './App.css';
+import BallFeed from './components/BallFeed';
 
 function App() {
   const [scoreboard, setScoreboard] = useState(null);
@@ -49,6 +50,7 @@ function App() {
           <p>Status: {scoreboard.status}</p>
         </section>
       )}
+      <BallFeed />
     </main>
   );
 }

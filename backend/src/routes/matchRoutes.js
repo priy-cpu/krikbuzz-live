@@ -1,10 +1,18 @@
 
 const express = require('express');
+const router = express.Router();
+
 const { getScoreboard } = require('../services/scoreboardService');
 const { getBallFeed } = require('../services/ballService');
 
-const router = express.Router();
+const {
+  getPredictionOver,
+  createPrediction
+} = require('../controllers/predictionController');
 
+const { authenticateToken } = require('../middleware/authMiddleware');
+
+// Scoreboard API
 router.get('/:matchId/scoreboard', async (req, res) => {
   try {
     const scoreboard = await getScoreboard(req.params.matchId);
@@ -14,6 +22,7 @@ router.get('/:matchId/scoreboard', async (req, res) => {
   }
 });
 
+// Ball feed API
 router.get('/:matchId/balls', async (req, res) => {
   try {
     const afterSeq = Number(req.query.afterSeq || 0);
@@ -28,5 +37,19 @@ router.get('/:matchId/balls', async (req, res) => {
     res.status(404).json({ error: error.message });
   }
 });
+
+// Get prediction over
+router.get(
+  '/:matchId/predictions/over',
+  authenticateToken,
+  getPredictionOver
+);
+
+// Submit prediction
+router.post(
+  '/:matchId/predictions',
+  authenticateToken,
+  createPrediction
+);
 
 module.exports = router;

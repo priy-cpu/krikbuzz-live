@@ -1,6 +1,7 @@
 
 const prisma = require('../config/prisma');
 const { broadcastBall } = require('../websocket/socketServer');
+const { scoreCompletedOver } = require('../services/predictionScoringService');
 
 const MATCH_ID = 'demo';
 const INTERVAL = 3000;
@@ -64,6 +65,15 @@ async function simulateBall() {
 
   // Broadcast the newly stored delivery to connected fans.
   broadcastBall(ball);
+  if (ball.legalDelivery && ball.ball === 6) {
+  const result = await scoreCompletedOver(
+    MATCH_ID,
+    ball.innings,
+    ball.over
+  );
+
+  console.log('Prediction scoring:', result);
+}
 
   const updatedLegalBalls =
     legalBalls + (delivery.legalDelivery ? 1 : 0);
