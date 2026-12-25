@@ -2,7 +2,13 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import './App.css';
+
 import BallFeed from './components/BallFeed';
+import Leaderboard from './components/Leaderboard';
+import Prediction from './components/Prediction';
+import Auth from './components/Auth';
+import Chat from './components/Chat';
+import AskMatch from './components/AskMatch';
 
 function App() {
   const [scoreboard, setScoreboard] = useState(null);
@@ -15,6 +21,7 @@ function App() {
         const response = await axios.get(
           'http://localhost:5000/api/matches/demo/scoreboard'
         );
+
         setScoreboard(response.data);
         setError('');
       } catch (err) {
@@ -41,16 +48,20 @@ function App() {
       {scoreboard && (
         <section>
           <h2>Demo Match</h2>
-          <h1>
-            {scoreboard.runs}/{scoreboard.wickets}
-          </h1>
+          <h1>{scoreboard.runs}/{scoreboard.wickets}</h1>
           <p>Overs: {scoreboard.overs}</p>
           <p>Run Rate: {scoreboard.runRate}</p>
           <p>Innings: {scoreboard.innings}</p>
           <p>Status: {scoreboard.status}</p>
         </section>
       )}
+
+      <Auth />
       <BallFeed />
+      <Prediction />
+      <Leaderboard />
+      <Chat />
+      <AskMatch />
     </main>
   );
 }

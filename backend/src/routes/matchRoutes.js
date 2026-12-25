@@ -4,11 +4,18 @@ const router = express.Router();
 
 const { getScoreboard } = require('../services/scoreboardService');
 const { getBallFeed } = require('../services/ballService');
+const { getLeaderboard } = require('../services/leaderboardService');
+const { handleAskMatch } = require('../controllers/askMatchController');
 
 const {
   getPredictionOver,
   createPrediction
 } = require('../controllers/predictionController');
+
+const {
+  getChatMessages,
+  sendChatMessage
+} = require('../controllers/chatController');
 
 const { authenticateToken } = require('../middleware/authMiddleware');
 
@@ -38,18 +45,38 @@ router.get('/:matchId/balls', async (req, res) => {
   }
 });
 
-// Get prediction over
+// Prediction APIs
 router.get(
   '/:matchId/predictions/over',
   authenticateToken,
   getPredictionOver
 );
 
-// Submit prediction
 router.post(
   '/:matchId/predictions',
   authenticateToken,
   createPrediction
+);
+
+// Leaderboard API
+router.get('/:matchId/leaderboard', async (req, res) => {
+  try {
+    const leaderboard = await getLeaderboard(req.params.matchId);
+    res.json(leaderboard);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Chat APIs
+router.get('/:matchId/chat', getChatMessages);
+// Ask the Match AI
+router.post('/:matchId/ask', handleAskMatch);
+
+router.post(
+  '/:matchId/chat',
+  authenticateToken,
+  sendChatMessage
 );
 
 module.exports = router;

@@ -1,10 +1,13 @@
-
 const prisma = require('../config/prisma');
 const { broadcastBall } = require('../websocket/socketServer');
 const { scoreCompletedOver } = require('../services/predictionScoringService');
+const { generateBallCommentary } = require('../services/commentaryService');
 
 const MATCH_ID = 'demo';
-const INTERVAL = 3000;
+
+const BALL_INTERVAL = 3000;
+const MAX_OVERS = 20;
+const MAX_WICKETS = 10;
 
 function generateDelivery() {
   const outcomes = [
@@ -27,9 +30,10 @@ async function simulateBall() {
     where: { id: MATCH_ID }
   });
 
-  if (!match || match.status !== 'LIVE') return;
+  if (!match || match.status !== 'LIVE') {
+    return false;
+  }
 
-  // Sequence number is unique across the entire match.
   const lastBall = await prisma.ball.findFirst({
     where: { matchId: MATCH_ID },
     orderBy: { seq: 'desc' }
@@ -37,14 +41,20 @@ async function simulateBall() {
 
   const seq = (lastBall?.seq || 0) + 1;
 
-  // Count only legal deliveries in the current innings.
-  const legalBalls = await prisma.ball.count({
+  const inningsBalls = await prisma.ball.findMany({
     where: {
       matchId: MATCH_ID,
-      innings: match.innings,
-      legalDelivery: true
+      innings: match.innings
     }
   });
+
+  const legalBalls = inningsBalls.filter(
+    ball => ball.legalDelivery
+  ).length;
+
+  const wickets = inningsBalls.filter(
+    ball => ball.wicket
+  ).length;
 
   const delivery = generateDelivery();
 
@@ -63,31 +73,90 @@ async function simulateBall() {
     }
   });
 
-  // Broadcast the newly stored delivery to connected fans.
   broadcastBall(ball);
-  if (ball.legalDelivery && ball.ball === 6) {
-  const result = await scoreCompletedOver(
-    MATCH_ID,
-    ball.innings,
-    ball.over
-  );
-
-  console.log('Prediction scoring:', result);
-}
+  generateBallCommentary(ball);
 
   const updatedLegalBalls =
     legalBalls + (delivery.legalDelivery ? 1 : 0);
 
-  await prisma.match.update({
-    where: { id: MATCH_ID },
-    data: {
-      currentOver: Math.floor(updatedLegalBalls / 6)
+  const updatedWickets =
+    wickets + (delivery.wicket ? 1 : 0);
+
+  const overCompleted =
+    delivery.legalDelivery && ball.ball === 6;
+
+  if (overCompleted) {
+    const result = await scoreCompletedOver(
+      MATCH_ID,
+      ball.innings,
+      ball.over
+    );
+
+    console.log('Prediction scoring:', result);
+  }
+
+  const inningsCompleted =
+    updatedLegalBalls >= MAX_OVERS * 6 ||
+    updatedWickets >= MAX_WICKETS;
+
+  if (inningsCompleted) {
+    if (match.innings === 1) {
+      await prisma.match.update({
+        where: { id: MATCH_ID },
+        data: {
+          innings: 2,
+          currentOver: 0
+        }
+      });
+
+      console.log('First innings completed. Second innings started.');
+    } else {
+      const firstInningsRuns = await prisma.ball.aggregate({
+        where: {
+          matchId: MATCH_ID,
+          innings: 1
+        },
+        _sum: {
+          totalRuns: true
+        }
+      });
+
+      const secondInningsRuns = await prisma.ball.aggregate({
+        where: {
+          matchId: MATCH_ID,
+          innings: 2
+        },
+        _sum: {
+          totalRuns: true
+        }
+      });
+
+      console.log(
+        `Match completed. First innings: ${firstInningsRuns._sum.totalRuns || 0}, Second innings: ${secondInningsRuns._sum.totalRuns || 0}`
+      );
+
+      await prisma.match.update({
+        where: { id: MATCH_ID },
+        data: {
+          status: 'COMPLETED',
+          currentOver: Math.floor(updatedLegalBalls / 6)
+        }
+      });
     }
-  });
+  } else {
+    await prisma.match.update({
+      where: { id: MATCH_ID },
+      data: {
+        currentOver: Math.floor(updatedLegalBalls / 6)
+      }
+    });
+  }
 
   console.log(
-    `Ball ${ball.seq}: ${ball.totalRuns} runs, wicket: ${ball.wicket}`
+    `Ball ${ball.seq}: Innings ${ball.innings}, ${ball.totalRuns} runs, wicket: ${ball.wicket}`
   );
+
+  return overCompleted;
 }
 
 async function startSimulator() {
@@ -100,7 +169,7 @@ async function startSimulator() {
       console.error('Simulator error:', error.message);
     }
 
-    setTimeout(run, INTERVAL);
+    setTimeout(run, BALL_INTERVAL);
   }
 
   run();

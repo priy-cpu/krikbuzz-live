@@ -7,7 +7,11 @@ const {
 async function getPredictionOver(req, res) {
   try {
     const over = await getUpcomingOver(req.params.matchId);
-    res.json({ over, buckets: ['0-5', '6-10', '11+'] });
+
+    res.json({
+      over,
+      buckets: ['0-5', '6-10', '11+']
+    });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
@@ -15,11 +19,12 @@ async function getPredictionOver(req, res) {
 
 async function createPrediction(req, res) {
   try {
-    const { bucket } = req.body;
+    const { bucket, over } = req.body;
 
     const prediction = await submitPrediction(
       req.user.userId,
       req.params.matchId,
+      over,
       bucket
     );
 
@@ -28,7 +33,13 @@ async function createPrediction(req, res) {
       prediction
     });
   } catch (error) {
-    const status = error.message.includes('already predicted') ? 409 : 400;
+    const status =
+      error.message.includes('already predicted') ||
+      error.message.includes('locked') ||
+      error.message.includes('over has changed')
+        ? 409
+        : 400;
+
     res.status(status).json({ error: error.message });
   }
 }
