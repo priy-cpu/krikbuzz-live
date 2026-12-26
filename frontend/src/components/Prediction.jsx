@@ -1,5 +1,7 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import './DashboardFeatures.css';
+import { API_URL } from '../config';
 
 function Prediction() {
   const [over, setOver] = useState(null);
@@ -11,7 +13,7 @@ function Prediction() {
 
   const fetchOver = useCallback(async () => {
     const response = await fetch(
-      'http://localhost:5000/api/matches/demo/predictions/over',
+      `${API_URL}/api/matches/demo/predictions/over`,
       {
         headers: {
           Authorization: `Bearer ${token}`
@@ -55,7 +57,7 @@ function Prediction() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/matches/demo/predictions',
+        `${API_URL}/api/matches/demo/predictions`,
         {
           method: 'POST',
           headers: {

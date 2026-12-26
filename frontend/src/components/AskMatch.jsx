@@ -1,6 +1,8 @@
+
 import { useState } from 'react';
 import axios from 'axios';
 import './DashboardFeatures.css';
+import { API_URL } from '../config';
 
 function AskMatch() {
   const [question, setQuestion] = useState('');
@@ -24,7 +26,7 @@ function AskMatch() {
 
     try {
       const response = await axios.post(
-        'http://localhost:5000/api/matches/demo/ask',
+        `${API_URL}/api/matches/demo/ask`,
         { question: userQuestion }
       );
 

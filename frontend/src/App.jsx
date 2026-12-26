@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import './App.css';
+import { API_URL } from './config';
 
 import BallFeed from './components/BallFeed';
 import Leaderboard from './components/Leaderboard';
@@ -19,7 +20,7 @@ function App() {
     const fetchScoreboard = async () => {
       try {
         const response = await axios.get(
-          'http://localhost:5000/api/matches/demo/scoreboard'
+          `${API_URL}/api/matches/demo/scoreboard`
         );
 
         setScoreboard(response.data);
@@ -42,8 +43,6 @@ function App() {
 
   return (
     <main className="app-container">
-
-      {/* Header */}
       <header className="app-header">
         <div>
           <h1>KRIKBUZZ LIVE</h1>
@@ -64,12 +63,10 @@ function App() {
         </div>
       </header>
 
-      {/* Authentication */}
       <section className="auth-section">
         <Auth />
       </section>
 
-      {/* Scoreboard */}
       <section className="scoreboard-section">
         <div className="section-heading">
           <div>
@@ -78,22 +75,18 @@ function App() {
           </div>
 
           {scoreboard && (
-            <span
-              className={`match-status ${
-                matchStatus === 'LIVE'
-                  ? 'status-live'
-                  : 'status-completed'
-              }`}
-            >
+            <span className={`match-status ${
+              matchStatus === 'LIVE'
+                ? 'status-live'
+                : 'status-completed'
+            }`}>
               {matchStatus}
             </span>
           )}
         </div>
 
         {loading && (
-          <p className="state-message">
-            Loading live scoreboard...
-          </p>
+          <p className="state-message">Loading live scoreboard...</p>
         )}
 
         {error && (
@@ -113,7 +106,6 @@ function App() {
                 <span>/</span>
                 {scoreboard.wickets}
               </h1>
-
               <p>OVERS {scoreboard.overs}</p>
             </div>
 
@@ -122,12 +114,10 @@ function App() {
                 <span>RUN RATE</span>
                 <strong>{scoreboard.runRate}</strong>
               </div>
-
               <div>
                 <span>INNINGS</span>
                 <strong>{scoreboard.innings}</strong>
               </div>
-
               <div>
                 <span>STATUS</span>
                 <strong>{matchStatus}</strong>
@@ -137,9 +127,7 @@ function App() {
         )}
       </section>
 
-      {/* Main content */}
       <div className="dashboard-grid">
-
         <div className="dashboard-main">
           <section className="dashboard-card">
             <BallFeed />
@@ -163,14 +151,11 @@ function App() {
             <Chat />
           </section>
         </aside>
-
       </div>
 
-      {/* Footer */}
       <footer className="app-footer">
         <p>© 2026 Krikbuzz Live. Built for cricket fans.</p>
       </footer>
-
     </main>
   );
 }

@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
+import { WS_URL } from '../config';
 
 function BallFeed() {
   const [balls, setBalls] = useState([]);
@@ -20,7 +21,7 @@ function BallFeed() {
       setConnection('Connecting...');
 
       socket = new WebSocket(
-        `ws://localhost:5000/?matchId=demo&lastSeq=${lastSeqRef.current}`
+        `${WS_URL}/?matchId=demo&lastSeq=${lastSeqRef.current}`
       );
 
       socket.onopen = () => {
@@ -37,7 +38,6 @@ function BallFeed() {
           return;
         }
 
-        // A new demo match has started.
         if (message.type === 'MATCH_RESET') {
           lastSeqRef.current = 0;
           setBalls([]);
@@ -45,13 +45,10 @@ function BallFeed() {
           return;
         }
 
-        // Receive live or missed cricket balls.
         if (message.type === 'BALL') {
           const ball = message.data;
 
           if (!ball || typeof ball.seq !== 'number') return;
-
-          // Ignore duplicate or older deliveries.
           if (ball.seq <= lastSeqRef.current) return;
 
           lastSeqRef.current = ball.seq;
@@ -61,7 +58,6 @@ function BallFeed() {
           );
         }
 
-        // Receive AI-generated commentary.
         if (message.type === 'COMMENTARY') {
           setCommentaries((previous) => ({
             ...previous,

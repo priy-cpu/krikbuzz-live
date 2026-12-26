@@ -1,5 +1,7 @@
+
 import { useState } from 'react';
 import './Auth.css';
+import { API_URL } from '../config';
 
 function Auth() {
   const [mode, setMode] = useState('login');
@@ -20,7 +22,7 @@ function Auth() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/auth/${mode}`,
+        `${API_URL}/api/auth/${mode}`,
         {
           method: 'POST',
           headers: {

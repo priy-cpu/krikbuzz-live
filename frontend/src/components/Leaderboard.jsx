@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-
+import { API_URL } from '../config';
 
 function Leaderboard() {
   const [players, setPlayers] = useState([]);
@@ -11,7 +11,7 @@ function Leaderboard() {
     const fetchLeaderboard = async () => {
       try {
         const response = await fetch(
-          'http://localhost:5000/api/matches/demo/leaderboard'
+          `${API_URL}/api/matches/demo/leaderboard`
         );
 
         if (!response.ok) {

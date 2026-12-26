@@ -1,9 +1,11 @@
+
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import './DashboardFeatures.css';
+import { API_URL, WS_URL } from '../config';
 
-const API_URL = 'http://localhost:5000/api/matches/demo/chat';
-const WS_URL = 'ws://localhost:5000/?matchId=demo&lastSeq=0&chatOnly=true';
+const CHAT_API_URL = `${API_URL}/api/matches/demo/chat`;
+const CHAT_WS_URL = `${WS_URL}/?matchId=demo&lastSeq=0&chatOnly=true`;
 
 function Chat() {
   const [messages, setMessages] = useState([]);
@@ -18,7 +20,7 @@ function Chat() {
 
     async function loadMessages() {
       try {
-        const response = await axios.get(API_URL);
+        const response = await axios.get(CHAT_API_URL);
         if (active) setMessages(response.data);
       } catch {
         if (active) setError('Unable to load chat history.');
@@ -27,7 +29,7 @@ function Chat() {
 
     loadMessages();
 
-    const socket = new WebSocket(WS_URL);
+    const socket = new WebSocket(CHAT_WS_URL);
     socketRef.current = socket;
 
     socket.onopen = () => {
@@ -35,7 +37,13 @@ function Chat() {
     };
 
     socket.onmessage = (event) => {
-      const eventData = JSON.parse(event.data);
+      let eventData;
+
+      try {
+        eventData = JSON.parse(event.data);
+      } catch {
+        return;
+      }
 
       if (eventData.type === 'CHAT_MESSAGE') {
         setMessages(previous => {
@@ -81,7 +89,7 @@ function Chat() {
 
     try {
       const response = await axios.post(
-        API_URL,
+        CHAT_API_URL,
         { text: messageText },
         {
           headers: {
