@@ -4,30 +4,22 @@ const prisma = require('../config/prisma');
 
 const matchClients = new Map();
 
-function sendBall(ws, ball) {
+function sendMessage(ws, type, data) {
   if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify({
-      type: 'BALL',
-      data: ball
-    }));
+    ws.send(JSON.stringify({ type, data }));
   }
 }
 
-function sendChatMessage(ws, message) {
-  if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify({
-      type: 'CHAT_MESSAGE',
-      data: message
-    }));
-  }
+function sendBall(ws, ball) {
+  sendMessage(ws, 'BALL', ball);
 }
+
+function sendChatMessage(ws, message) {
+  sendMessage(ws, 'CHAT_MESSAGE', message);
+}
+
 function sendCommentary(ws, commentary) {
-  if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify({
-      type: 'COMMENTARY',
-      data: commentary
-    }));
-  }
+  sendMessage(ws, 'COMMENTARY', commentary);
 }
 
 function initializeWebSocket(server) {
@@ -49,7 +41,7 @@ function initializeWebSocket(server) {
         where: { id: matchId }
       });
 
-      if (!match) {
+      if (!match || ws.readyState !== ws.OPEN) {
         ws.close(1008, 'Match not found');
         return;
       }
@@ -57,7 +49,8 @@ function initializeWebSocket(server) {
       const client = {
         ws,
         replaying: true,
-        pending: []
+        pending: [],
+        replayVersion: 0
       };
 
       if (!matchClients.has(matchId)) {
@@ -75,16 +68,18 @@ function initializeWebSocket(server) {
         }
       });
 
-      // Chat-only connections don't need old ball replay.
-if (url.searchParams.get('chatOnly') === 'true') {
-  client.replaying = false;
-  return;
-}
+      if (url.searchParams.get('chatOnly') === 'true') {
+        client.replaying = false;
+        return;
+      }
 
       let cursor = lastSeq;
+      const replayVersion = client.replayVersion;
 
-      // Replay missed balls in sequence order.
       while (ws.readyState === ws.OPEN) {
+        // Stop if the match was reset during replay.
+        if (client.replayVersion !== replayVersion) return;
+
         const missedBalls = await prisma.ball.findMany({
           where: {
             matchId,
@@ -94,18 +89,26 @@ if (url.searchParams.get('chatOnly') === 'true') {
           take: 500
         });
 
+        if (client.replayVersion !== replayVersion) return;
+
         if (missedBalls.length === 0) break;
 
         for (const ball of missedBalls) {
+          if (client.replayVersion !== replayVersion) return;
+          if (ws.readyState !== ws.OPEN) return;
+
           sendBall(ws, ball);
           cursor = ball.seq;
         }
       }
 
-      // Send balls received during replay.
+      if (client.replayVersion !== replayVersion) return;
+
       client.pending.sort((a, b) => a.seq - b.seq);
 
       for (const ball of client.pending) {
+        if (client.replayVersion !== replayVersion) return;
+
         if (ball.seq > cursor) {
           sendBall(ws, ball);
           cursor = ball.seq;
@@ -126,7 +129,6 @@ if (url.searchParams.get('chatOnly') === 'true') {
 
 function broadcastBall(ball) {
   const clients = matchClients.get(ball.matchId);
-
   if (!clients) return;
 
   for (const client of clients) {
@@ -140,10 +142,8 @@ function broadcastBall(ball) {
   }
 }
 
-// Broadcast a chat message to everyone watching this match.
 function broadcastChatMessage(message) {
   const clients = matchClients.get(message.matchId);
-
   if (!clients) return;
 
   for (const client of clients) {
@@ -160,9 +160,26 @@ function broadcastCommentary(commentary) {
   }
 }
 
+function broadcastMatchReset(matchId) {
+  const clients = matchClients.get(matchId);
+  if (!clients) return;
+
+  for (const client of clients) {
+    client.replayVersion++;
+    client.pending = [];
+    client.replaying = false;
+
+    sendMessage(client.ws, 'MATCH_RESET', {
+      matchId,
+      innings: 1
+    });
+  }
+}
+
 module.exports = {
   initializeWebSocket,
   broadcastBall,
   broadcastChatMessage,
-  broadcastCommentary
+  broadcastCommentary,
+  broadcastMatchReset
 };

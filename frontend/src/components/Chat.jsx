@@ -1,9 +1,10 @@
-
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import './DashboardFeatures.css';
 
 const API_URL = 'http://localhost:5000/api/matches/demo/chat';
 const WS_URL = 'ws://localhost:5000/?matchId=demo&lastSeq=0&chatOnly=true';
+
 function Chat() {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -29,7 +30,9 @@ function Chat() {
     const socket = new WebSocket(WS_URL);
     socketRef.current = socket;
 
-    socket.onopen = () => setStatus('Connected');
+    socket.onopen = () => {
+      if (active) setStatus('Connected');
+    };
 
     socket.onmessage = (event) => {
       const eventData = JSON.parse(event.data);
@@ -39,13 +42,19 @@ function Chat() {
           if (previous.some(message => message.id === eventData.data.id)) {
             return previous;
           }
+
           return [...previous, eventData.data].slice(-50);
         });
       }
     };
 
-    socket.onclose = () => setStatus('Disconnected');
-    socket.onerror = () => setStatus('Connection error');
+    socket.onclose = () => {
+      if (active) setStatus('Disconnected');
+    };
+
+    socket.onerror = () => {
+      if (active) setStatus('Connection error');
+    };
 
     return () => {
       active = false;
@@ -57,6 +66,7 @@ function Chat() {
     event.preventDefault();
 
     const messageText = text.trim();
+
     if (!messageText || sending) return;
 
     const token = localStorage.getItem('token');
@@ -84,6 +94,7 @@ function Chat() {
         if (previous.some(message => message.id === response.data.id)) {
           return previous;
         }
+
         return [...previous, response.data].slice(-50);
       });
 
@@ -98,29 +109,49 @@ function Chat() {
   }
 
   return (
-    <section className="chat-section">
-      <h2>Live Fan Chat</h2>
-      <p>Connection: {status}</p>
+    <section className="feature-section chat-section">
+      <div className="feature-heading chat-heading">
+        <div>
+          <span className="feature-label">CRICKET COMMUNITY</span>
+          <h2>💬 Live Fan Chat</h2>
+          <p>Share your thoughts with other cricket fans.</p>
+        </div>
+
+        <span className={`chat-status ${status === 'Connected' ? 'connected' : ''}`}>
+          <span className="chat-status-dot"></span>
+          {status}
+        </span>
+      </div>
 
       <div className="chat-messages" aria-live="polite">
         {messages.length === 0 && (
-          <p>No messages yet. Start the conversation!</p>
+          <div className="chat-empty">
+            <span>🏏</span>
+            <p>No messages yet.</p>
+            <small>Be the first to start the conversation!</small>
+          </div>
         )}
 
         {messages.map(message => (
-          <div className="chat-message" key={message.id}>
-            <strong>{message.user?.name || 'Fan'}</strong>
+          <article className="chat-message" key={message.id}>
+            <div className="chat-message-top">
+              <strong>{message.user?.name || 'Fan'}</strong>
+              <small>
+                {new Date(message.createdAt).toLocaleTimeString()}
+              </small>
+            </div>
             <p>{message.text}</p>
-            <small>
-              {new Date(message.createdAt).toLocaleTimeString()}
-            </small>
-          </div>
+          </article>
         ))}
       </div>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="feature-error" role="alert">
+          {error}
+        </p>
+      )}
 
-      <form onSubmit={handleSend}>
+      <form className="feature-form" onSubmit={handleSend}>
         <input
           type="text"
           value={text}
@@ -130,10 +161,16 @@ function Chat() {
           aria-label="Chat message"
         />
 
-        <button type="submit" disabled={sending || !text.trim()}>
+        <button
+          type="submit"
+          className="feature-primary-button"
+          disabled={sending || !text.trim()}
+        >
           {sending ? 'Sending...' : 'Send'}
         </button>
       </form>
+
+      <p className="feature-helper">Keep it friendly. Maximum 500 characters.</p>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const prisma = require('../config/prisma');
 
@@ -25,6 +26,7 @@ async function askMatch(question, matchId = 'demo') {
       return 'No ball data is available yet.';
     }
 
+    // Calculate current score.
     const runs = balls.reduce(
       (total, ball) => total + ball.totalRuns,
       0
@@ -44,6 +46,7 @@ async function askMatch(question, matchId = 'demo') {
       ? ((runs * 6) / legalBalls).toFixed(2)
       : '0.00';
 
+    // Group deliveries by over.
     const overSummary = {};
 
     for (const ball of balls) {
@@ -51,14 +54,17 @@ async function askMatch(question, matchId = 'demo') {
 
       if (!overSummary[key]) {
         overSummary[key] = {
+          innings: ball.innings,
           over: ball.over,
           runs: 0,
           wickets: 0,
-          legalBalls: 0
+          legalBalls: 0,
+          lastSeq: ball.seq
         };
       }
 
       overSummary[key].runs += ball.totalRuns;
+      overSummary[key].lastSeq = ball.seq;
 
       if (ball.wicket) {
         overSummary[key].wickets += 1;
@@ -69,6 +75,20 @@ async function askMatch(question, matchId = 'demo') {
       }
     }
 
+    const allOvers = Object.values(overSummary);
+
+    // Only an over with six legal deliveries is completed.
+    const completedOvers = allOvers.filter(
+      over => over.legalBalls === 6
+    );
+
+    const lastCompletedOver = completedOvers.length > 0
+      ? completedOvers.reduce((latest, current) =>
+          current.lastSeq > latest.lastSeq ? current : latest
+        )
+      : null;
+
+    // Recent deliveries.
     const recentBalls = balls.slice(-12).map(ball => ({
       over: ball.over,
       ball: ball.ball,
@@ -83,13 +103,39 @@ async function askMatch(question, matchId = 'demo') {
       score: `${runs}/${wickets}`,
       overs,
       runRate,
-      overSummary: Object.values(overSummary),
+      lastCompletedOver: lastCompletedOver
+        ? {
+            over: lastCompletedOver.over,
+            runs: lastCompletedOver.runs,
+            wickets: lastCompletedOver.wickets,
+            legalBalls: lastCompletedOver.legalBalls
+          }
+        : null,
+      overSummary: allOvers.map(over => ({
+        over: over.over,
+        runs: over.runs,
+        wickets: over.wickets,
+        legalBalls: over.legalBalls
+      })),
       recentBalls
     };
 
-    const genAI = new GoogleGenerativeAI(
-      process.env.GEMINI_API_KEY
-    );
+    // Answer last completed over questions from verified data.
+    if (/last\s+(completed\s+)?over|previous\s+over/i.test(question)) {
+      if (!lastCompletedOver) {
+        return 'There is no completed over available yet.';
+      }
+
+      return `${lastCompletedOver.runs} runs were scored in the last completed over.`;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    if (!apiKey) {
+      throw new Error('Gemini API key is not configured.');
+    }
+
+    const genAI = new GoogleGenerativeAI(apiKey);
 
     const model = genAI.getGenerativeModel({
       model: 'gemini-3.5-flash-lite'
@@ -107,14 +153,14 @@ USER QUESTION:
 ${question}
 
 RULES:
-- The score, wickets, overs and run rate are explicitly provided.
-- If asked how many wickets have fallen, use the wickets in the score.
-- If asked for the current score, use the score field.
-- If asked for run rate, use the runRate field.
-- If asked about the last over, use the overSummary and recentBalls data.
-- Never say data is missing when the requested value is present.
-- Never invent player or team names.
-- If information is genuinely unavailable, say:
+- Use the score field for the current score.
+- Use the wickets in the score for wickets fallen.
+- Use the runRate field for run rate.
+- Use lastCompletedOver for questions about the last completed over.
+- Use overSummary for other over-specific questions.
+- Include extras in over totals because totalRuns already includes them.
+- Never invent player names, team names or statistics.
+- If the requested information is unavailable, say:
 "I don't have enough match data to answer that."
 - Keep answers short and clear.
 `;

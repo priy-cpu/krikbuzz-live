@@ -1,14 +1,15 @@
-
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import './DashboardFeatures.css';
 
 function Prediction() {
   const [over, setOver] = useState(null);
   const [bucket, setBucket] = useState('');
   const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedOver, setSubmittedOver] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [token] = useState(() => localStorage.getItem('token') || '');
 
-  const fetchOver = async () => {
+  const fetchOver = useCallback(async () => {
     const response = await fetch(
       'http://localhost:5000/api/matches/demo/predictions/over',
       {
@@ -21,23 +22,36 @@ function Prediction() {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error || 'Could not load prediction over');
+      throw new Error(data.error || data.message || 'Could not load prediction over');
     }
 
-    setOver(data.over);
-  };
-
-  useEffect(() => {
-    if (token) {
-      fetchOver().catch(error => setMessage(error.message));
-    }
+    setOver(previous => {
+      if (previous !== data.over) {
+        setBucket('');
+        setSubmittedOver(null);
+        setMessage('');
+      }
+      return data.over;
+    });
   }, [token]);
 
+  useEffect(() => {
+    if (!token) return;
+
+    fetchOver().catch(error => setMessage(error.message));
+
+    const interval = setInterval(() => {
+      fetchOver().catch(error => setMessage(error.message));
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [token, fetchOver]);
+
   const submitPrediction = async () => {
-    if (!bucket || over === null) {
-      setMessage('Please select a prediction first.');
-      return;
-    }
+    if (!bucket || over === null || loading) return;
+
+    setLoading(true);
+    setMessage('');
 
     try {
       const response = await fetch(
@@ -57,66 +71,92 @@ function Prediction() {
       if (!response.ok) {
         if (
           response.status === 409 &&
-          data.error?.includes('over has changed')
+          (data.error || '').includes('over has changed')
         ) {
           await fetchOver();
-          setBucket('');
-          setMessage('Over changed. Select your prediction again.');
+          setMessage('The over changed. Please select your prediction again.');
           return;
         }
 
-        throw new Error(data.error || 'Prediction failed');
+        throw new Error(data.error || data.message || 'Prediction failed');
       }
 
-      setSubmitted(true);
-      setMessage(`Prediction submitted successfully for over ${over}!`);
-
+      setSubmittedOver(over);
+      setMessage(`Your prediction for over ${over} was submitted successfully!`);
     } catch (error) {
       setMessage(error.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  return (
-    <section>
-      <h2>🎯 Predict Next Over</h2>
+  const alreadySubmitted = submittedOver === over;
 
-      {!token && <p>Please log in to submit a prediction.</p>}
+  return (
+    <section className="feature-section prediction-section">
+      <div className="feature-heading">
+        <div>
+          <span className="feature-label">FAN CHALLENGE</span>
+          <h2>🎯 Predict Next Over</h2>
+          <p>Predict how many runs will be scored in the next over.</p>
+        </div>
+      </div>
+
+      {!token && (
+        <div className="feature-notice">
+          Please log in to submit a prediction.
+        </div>
+      )}
 
       {token && (
         <>
-          <p>Upcoming over: {over ?? 'Loading...'}</p>
+          <div className="prediction-over">
+            <span>UPCOMING OVER</span>
+            <strong>{over ?? 'Loading...'}</strong>
+          </div>
 
-          {!submitted && (
+          {alreadySubmitted ? (
+            <div className="feature-success">
+              <span>✓</span>
+              Your prediction has been locked for this over.
+            </div>
+          ) : (
             <>
-              {['0-5', '6-10', '11+'].map(option => (
-                <button
-                  key={option}
-                  onClick={() => setBucket(option)}
-                  style={{
-                    margin: '5px',
-                    padding: '10px',
-                    background: bucket === option ? '#16a34a' : '#333',
-                    color: 'white'
-                  }}
-                >
-                  {option} runs
-                </button>
-              ))}
+              <p className="prediction-question">How many runs will be scored?</p>
 
-              <br />
+              <div className="prediction-options">
+                {['0-5', '6-10', '11+'].map(option => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`prediction-option ${bucket === option ? 'selected' : ''}`}
+                    aria-pressed={bucket === option}
+                    onClick={() => setBucket(option)}
+                    disabled={over === null || loading}
+                  >
+                    <strong>{option}</strong>
+                    <span>runs</span>
+                  </button>
+                ))}
+              </div>
 
               <button
+                className="feature-primary-button"
                 onClick={submitPrediction}
-                disabled={over === null || !bucket}
+                disabled={over === null || !bucket || loading}
               >
-                Submit Prediction
+                {loading ? 'Submitting...' : 'Submit Prediction'}
               </button>
             </>
           )}
         </>
       )}
 
-      {message && <p>{message}</p>}
+      {message && (
+        <p className="feature-message" role="status">
+          {message}
+        </p>
+      )}
     </section>
   );
 }

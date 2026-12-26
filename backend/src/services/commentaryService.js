@@ -1,3 +1,4 @@
+
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const prisma = require('../config/prisma');
 const { broadcastCommentary } = require('../websocket/socketServer');
@@ -5,33 +6,68 @@ const { broadcastCommentary } = require('../websocket/socketServer');
 const AI_INTERVAL = 8000;
 let lastAIRequestAt = 0;
 
+function getBallEvent(ball) {
+  if (ball.wicket) return 'wicket';
+  if (ball.totalRuns === 6) return 'six';
+  if (ball.totalRuns === 4) return 'four';
+  if (ball.totalRuns === 0) return 'dot';
+  return 'runs';
+}
+
 function generateFallbackCommentary(ball) {
-  if (ball.wicket) {
-    return `Wicket! ${ball.innings === 1 ? 'First' : 'Second'} innings, over ${ball.over + 1}. A batter has been dismissed!`;
-  }
+  const event = getBallEvent(ball);
 
-  if (ball.totalRuns === 6) {
-    return `Six runs! A maximum from the delivery.`;
-  }
+  const descriptions = {
+    wicket: 'Wicket! A batter has been dismissed.',
+    six: 'Six! A maximum from the delivery.',
+    four: 'Four! A boundary added to the total.',
+    dot: 'Dot ball! No runs from the delivery.',
+    runs: `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} from the delivery.`
+  };
 
-  if (ball.totalRuns === 4) {
-    return `Four runs! A boundary added to the total.`;
-  }
+  return descriptions[event];
+}
 
-  if (ball.totalRuns > 0) {
-    return `${ball.totalRuns} run${ball.totalRuns > 1 ? 's' : ''} from the delivery.`;
-  }
+// Accept only simple factual AI commentary.
+function isValidCommentary(text, event, ball) {
+  if (!text || text.length > 100) return false;
 
-  if (!ball.legalDelivery) {
-    return `An extra delivery. The batting side gets another opportunity.`;
-  }
+  const lower = text.toLowerCase().trim();
 
-  return `A dot ball! No runs from this delivery.`;
+  const allowedPhrases = {
+    wicket: [
+      'wicket!',
+      'a wicket falls.',
+      'a batter has been dismissed.'
+    ],
+    six: [
+      'six!',
+      'a maximum!',
+      'a six from the delivery.'
+    ],
+    four: [
+      'four!',
+      'a boundary!',
+      'a four from the delivery.'
+    ],
+    dot: [
+      'dot ball!',
+      'no runs from the delivery.',
+      'a dot ball.'
+    ],
+    runs: [
+      `${ball.totalRuns} run from the delivery.`,
+      `${ball.totalRuns} runs from the delivery.`,
+      `${ball.totalRuns} run.`,
+      `${ball.totalRuns} runs.`
+    ]
+  };
+
+  return allowedPhrases[event].includes(lower);
 }
 
 async function generateBallCommentary(ball) {
   try {
-    // Save immediate commentary for every ball.
     const fallback = generateFallbackCommentary(ball);
 
     const saved = await prisma.commentary.create({
@@ -46,58 +82,47 @@ async function generateBallCommentary(ball) {
       matchId: ball.matchId
     });
 
-    // Limit Gemini requests to one every 8 seconds.
     const now = Date.now();
 
-    if (now - lastAIRequestAt < AI_INTERVAL) {
-      return saved;
-    }
+    if (now - lastAIRequestAt < AI_INTERVAL) return saved;
 
     const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return saved;
 
-    if (!apiKey) {
-      return saved;
-    }
-
-    // Reserve this request slot before calling Gemini.
     lastAIRequestAt = now;
 
-    const genAI = new GoogleGenerativeAI(apiKey);
+    const event = getBallEvent(ball);
 
+    const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: 'gemini-3.5-flash-lite'
     });
 
     const prompt = `
-You are a professional cricket commentator.
+You are a cricket commentary writer.
 
-Generate exactly ONE short commentary sentence.
+The verified event is: ${event}.
+The verified total runs are: ${ball.totalRuns}.
 
-Use ONLY these facts:
-- Innings: ${ball.innings}
-- Over: ${ball.over}
-- Ball: ${ball.ball}
-- Batter runs: ${ball.batterRuns}
-- Extras: ${ball.extras}
-- Total runs: ${ball.totalRuns}
-- Wicket: ${ball.wicket}
-- Legal delivery: ${ball.legalDelivery}
+Choose exactly ONE sentence from this list and return nothing else:
 
-Rules:
-- Never invent player or team names.
-- Never invent the type of dismissal.
-- Do not describe shots or fielding actions.
-- Do not invent match details.
-- Keep it under 20 words.
-- Return only the commentary sentence.
+${event === 'wicket' ? 'Wicket! OR A wicket falls. OR A batter has been dismissed.' : ''}
+${event === 'six' ? 'Six! OR A maximum! OR A six from the delivery.' : ''}
+${event === 'four' ? 'Four! OR A boundary! OR A four from the delivery.' : ''}
+${event === 'dot' ? 'Dot ball! OR No runs from the delivery. OR A dot ball.' : ''}
+${event === 'runs' ? `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} from the delivery. OR ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}.` : ''}
+
+Do not add any other words.
 `;
 
-    // AI generation happens without blocking the ball feed.
     model.generateContent(prompt)
-      .then(async (result) => {
+      .then(async result => {
         const commentary = result.response.text().trim();
 
-        if (!commentary) return;
+        if (!isValidCommentary(commentary, event, ball)) {
+          console.log('AI commentary rejected; keeping factual fallback.');
+          return;
+        }
 
         const updated = await prisma.commentary.update({
           where: { ballId: ball.id },
@@ -111,11 +136,8 @@ Rules:
 
         console.log(`AI commentary updated: ${commentary}`);
       })
-      .catch((error) => {
-        console.error(
-          'Gemini commentary unavailable. Keeping fallback:',
-          error.message
-        );
+      .catch(error => {
+        console.error('Gemini commentary unavailable:', error.message);
       });
 
     return saved;

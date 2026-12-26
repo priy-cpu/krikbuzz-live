@@ -1,13 +1,28 @@
+
 const prisma = require('../config/prisma');
-const { broadcastBall } = require('../websocket/socketServer');
-const { scoreCompletedOver } = require('../services/predictionScoringService');
-const { generateBallCommentary } = require('../services/commentaryService');
+
+const {
+  broadcastBall,
+  broadcastMatchReset
+} = require('../websocket/socketServer');
+
+const {
+  scoreCompletedOver
+} = require('../services/predictionScoringService');
+
+const {
+  generateBallCommentary
+} = require('../services/commentaryService');
 
 const MATCH_ID = 'demo';
 
 const BALL_INTERVAL = 3000;
+const MATCH_BREAK_INTERVAL = 15000;
 const MAX_OVERS = 20;
 const MAX_WICKETS = 10;
+
+let completedAt = null;
+let simulatorStarted = false;
 
 function generateDelivery() {
   const outcomes = [
@@ -25,13 +40,27 @@ function generateDelivery() {
   return outcomes[Math.floor(Math.random() * outcomes.length)];
 }
 
+async function getInningsRuns(innings) {
+  const result = await prisma.ball.aggregate({
+    where: {
+      matchId: MATCH_ID,
+      innings
+    },
+    _sum: {
+      totalRuns: true
+    }
+  });
+
+  return result._sum.totalRuns || 0;
+}
+
 async function simulateBall() {
   const match = await prisma.match.findUnique({
     where: { id: MATCH_ID }
   });
 
   if (!match || match.status !== 'LIVE') {
-    return false;
+    return;
   }
 
   const lastBall = await prisma.ball.findFirst({
@@ -73,7 +102,10 @@ async function simulateBall() {
     }
   });
 
+  // Broadcast immediately.
   broadcastBall(ball);
+
+  // Generate AI commentary without blocking the feed.
   generateBallCommentary(ball);
 
   const updatedLegalBalls =
@@ -85,6 +117,7 @@ async function simulateBall() {
   const overCompleted =
     delivery.legalDelivery && ball.ball === 6;
 
+  // Score predictions after a completed over.
   if (overCompleted) {
     const result = await scoreCompletedOver(
       MATCH_ID,
@@ -95,9 +128,23 @@ async function simulateBall() {
     console.log('Prediction scoring:', result);
   }
 
+  const currentInningsRuns = await getInningsRuns(match.innings);
+
+  const isSecondInnings = match.innings === 2;
+
+  let targetReached = false;
+
+  if (isSecondInnings) {
+    const firstInningsRuns = await getInningsRuns(1);
+    const target = firstInningsRuns + 1;
+
+    targetReached = currentInningsRuns >= target;
+  }
+
   const inningsCompleted =
     updatedLegalBalls >= MAX_OVERS * 6 ||
-    updatedWickets >= MAX_WICKETS;
+    updatedWickets >= MAX_WICKETS ||
+    targetReached;
 
   if (inningsCompleted) {
     if (match.innings === 1) {
@@ -109,31 +156,25 @@ async function simulateBall() {
         }
       });
 
-      console.log('First innings completed. Second innings started.');
-    } else {
-      const firstInningsRuns = await prisma.ball.aggregate({
-        where: {
-          matchId: MATCH_ID,
-          innings: 1
-        },
-        _sum: {
-          totalRuns: true
-        }
-      });
-
-      const secondInningsRuns = await prisma.ball.aggregate({
-        where: {
-          matchId: MATCH_ID,
-          innings: 2
-        },
-        _sum: {
-          totalRuns: true
-        }
-      });
-
       console.log(
-        `Match completed. First innings: ${firstInningsRuns._sum.totalRuns || 0}, Second innings: ${secondInningsRuns._sum.totalRuns || 0}`
+        `First innings completed. Target: ${currentInningsRuns + 1}`
       );
+
+      console.log('Second innings started.');
+    } else {
+      const firstInningsRuns = await getInningsRuns(1);
+
+      console.log('MATCH COMPLETED');
+      console.log(`First innings: ${firstInningsRuns}`);
+      console.log(`Second innings: ${currentInningsRuns}`);
+
+      if (targetReached) {
+        console.log('Second innings team WON!');
+      } else if (currentInningsRuns === firstInningsRuns) {
+        console.log('Match tied!');
+      } else {
+        console.log('First innings team WON!');
+      }
 
       await prisma.match.update({
         where: { id: MATCH_ID },
@@ -142,6 +183,8 @@ async function simulateBall() {
           currentOver: Math.floor(updatedLegalBalls / 6)
         }
       });
+
+      completedAt = Date.now();
     }
   } else {
     await prisma.match.update({
@@ -155,16 +198,91 @@ async function simulateBall() {
   console.log(
     `Ball ${ball.seq}: Innings ${ball.innings}, ${ball.totalRuns} runs, wicket: ${ball.wicket}`
   );
+}
 
-  return overCompleted;
+async function resetDemoMatch() {
+  console.log('Resetting demo match...');
+
+  await prisma.$transaction(async (tx) => {
+    // Delete previous chat.
+    await tx.chatMessage.deleteMany({
+      where: { matchId: MATCH_ID }
+    });
+
+    // Delete previous predictions.
+    await tx.prediction.deleteMany({
+      where: { matchId: MATCH_ID }
+    });
+
+    // Delete previous balls and related commentary.
+    await tx.ball.deleteMany({
+      where: { matchId: MATCH_ID }
+    });
+
+    // Start a fresh match.
+    await tx.match.update({
+      where: { id: MATCH_ID },
+      data: {
+        status: 'LIVE',
+        innings: 1,
+        currentOver: 0
+      }
+    });
+  });
+
+  completedAt = null;
+
+  // Notify connected browsers.
+  broadcastMatchReset(MATCH_ID);
+
+  console.log('NEW DEMO MATCH STARTED');
+  console.log('Innings: 1 | Score: 0/0 | Overs: 0.0');
+}
+
+async function restartCompletedMatch() {
+  const match = await prisma.match.findUnique({
+    where: { id: MATCH_ID }
+  });
+
+  if (!match || match.status !== 'COMPLETED') {
+    completedAt = null;
+    return;
+  }
+
+  if (completedAt === null) {
+    completedAt = Date.now();
+  }
+
+  const elapsed = Date.now() - completedAt;
+
+  if (elapsed >= MATCH_BREAK_INTERVAL) {
+    await resetDemoMatch();
+  }
 }
 
 async function startSimulator() {
+  if (simulatorStarted) return;
+
+  simulatorStarted = true;
+
   console.log('Cricket ball simulator started');
 
   async function run() {
     try {
-      await simulateBall();
+      const match = await prisma.match.findUnique({
+        where: { id: MATCH_ID }
+      });
+
+      if (!match) {
+        console.log('Demo match not found. Waiting for setup.');
+      } else if (match.innings > 2) {
+        // Correct an old demo cycle from previous simulator versions.
+        await resetDemoMatch();
+      } else if (match.status === 'COMPLETED') {
+        await restartCompletedMatch();
+      } else if (match.status === 'LIVE') {
+        await simulateBall();
+      }
     } catch (error) {
       console.error('Simulator error:', error.message);
     }
