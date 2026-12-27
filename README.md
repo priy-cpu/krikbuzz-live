@@ -256,6 +256,12 @@ Redis Pub/Sub integration and other planned enhancements remain future work.
 - PWA support and offline scorecards.
 - Voice-based Ask the Match.
 
+
+## Application Preview
+
+![Krikbuzz Live Dashboard](screenshots/krikbuzz-live-screenshot.png)
+
+
 ## Author
 
 **Priyanka Gulhane**
