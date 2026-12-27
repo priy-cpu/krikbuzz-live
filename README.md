@@ -1,9 +1,16 @@
-
 # Krikbuzz Live 🏏
 
 A real-time cricket web application built using React, Node.js, Express, PostgreSQL and WebSockets.
 
-Krikbuzz Live brings fans closer to the action through live score updates, ball-by-ball commentary, match predictions, interactive fan chat and AI-powered match assistance.
+Krikbuzz Live brings cricket fans closer to the action through live score updates, ball-by-ball delivery feeds, match predictions, interactive fan chat and AI-powered match assistance.
+
+## 🚀 Live Demo
+
+- **Frontend:** https://krikbuzz-live-8zai.onrender.com
+- **Backend API:** https://krikbuzz-live-api-f152.onrender.com
+- **Health Check:** https://krikbuzz-live-api-f152.onrender.com/api/health
+
+The application currently uses an automatically simulated demo match.
 
 ## Features
 
@@ -24,20 +31,21 @@ Krikbuzz Live brings fans closer to the action through live score updates, ball-
 ### 🎯 Match Predictions
 - Predict runs scored in the next over.
 - Prediction buckets: 0–5, 6–10 and 11+.
-- Prediction scoring system.
-- Live leaderboard.
+- Prediction locking and scoring system.
+- Leaderboard with prediction points.
 
 ### 💬 Fan Chat
 - Real-time match discussion.
 - Chat message history.
-- Message rate limiting.
+- Message rate limiting (5 messages per 10 seconds).
 - AI-powered message moderation.
+- Local fallback moderation when Gemini is unavailable.
 
 ### 🤖 AI Features
 - Ball-by-ball AI commentary.
 - Ask the Match assistant.
-- Match-data-based answers.
-- Refusal when requested information is unavailable.
+- Answers based on available match data.
+- Fallback handling when AI services are unavailable.
 
 ## Technology Stack
 
@@ -50,7 +58,7 @@ Krikbuzz Live brings fans closer to the action through live score updates, ball-
 | Authentication | JWT, bcryptjs |
 | Real-time communication | Native WebSocket (ws) |
 | AI integration | Google Gemini API |
-| Additional dependency | Redis (installed; Pub/Sub integration pending) |
+| Additional dependency | Redis (Pub/Sub integration planned) |
 
 ## Project Structure
 
@@ -94,7 +102,7 @@ krikbuzz-live/
 - Node.js and npm
 - PostgreSQL
 - Git
-- Google Gemini API key
+- Google Gemini API key (for AI features)
 
 ### 1. Clone the Repository
 
@@ -110,10 +118,10 @@ cd backend
 npm install
 ```
 
-Create a `.env` file inside the backend folder using the following variables:
+Create a `.env` file inside the backend folder:
 
 ```env
-DATABASE_URL="postgresql://USERNAME:PASSWORD@localhost:5432/krikbuzz_live?schema=public"
+DATABASE_URL="postgresql://USERNAME:PASSWORD@localhost:5433/krikbuzz_live?schema=public"
 PORT=5000
 JWT_SECRET="your_secure_jwt_secret"
 GEMINI_API_KEY="your_gemini_api_key"
@@ -121,11 +129,11 @@ GEMINI_API_KEY="your_gemini_api_key"
 
 Update the database connection string with your PostgreSQL credentials.
 
-Run database migrations and generate Prisma Client:
+Generate Prisma Client and apply database migrations:
 
 ```bash
-npx prisma migrate deploy
 npx prisma generate
+npx prisma migrate deploy
 ```
 
 Start the backend:
@@ -147,6 +155,18 @@ Open another terminal:
 ```bash
 cd frontend
 npm install
+```
+
+Create a `.env` file inside the frontend folder:
+
+```env
+VITE_API_URL=http://localhost:5000
+VITE_WS_URL=ws://localhost:5000
+```
+
+Start the frontend:
+
+```bash
 npm run dev
 ```
 
@@ -173,7 +193,7 @@ All match endpoints use the base path `/api/matches`.
 
 Prediction submission and chat messaging require JWT authentication. The admin test endpoint requires JWT authentication and the ADMIN role.
 
-## WebSocket
+## WebSocket Communication
 
 Krikbuzz Live uses native WebSockets for real-time communication.
 
@@ -200,21 +220,33 @@ The application uses a simulated cricket match with the match ID:
 demo
 ```
 
-The simulator generates deliveries automatically for demonstrating the live cricket experience.
+The simulator automatically generates deliveries to demonstrate the live cricket experience.
 
 ## Environment Variables
 
-Never commit real `.env` files, passwords, JWT secrets or API keys to GitHub.
+Never commit real `.env` files, database passwords, JWT secrets or API keys to GitHub.
 
 Use `.env.example` to document the required environment variables without including actual credentials.
 
-## Development Status
+## Deployment
 
-Krikbuzz Live is under active development.
+The application is deployed using:
 
-Core functionality implemented includes authentication, live match simulation, scoreboard updates, WebSocket communication, predictions, fan chat, moderation and AI-powered match assistance.
+- **Frontend:** Render Static Site
+- **Backend:** Render Web Service
+- **Database:** Neon PostgreSQL
 
-Final end-to-end testing and production deployment are in progress.
+The frontend communicates with the deployed backend through HTTP APIs and secure WebSocket connections.
+
+## Project Status
+
+The core application has been implemented and deployed.
+
+Verified functionality includes authentication and role protection, live scoreboard updates, ball-by-ball WebSocket delivery, prediction scoring, leaderboard updates and fan chat.
+
+The chat moderation fallback has also been tested locally and in production.
+
+Redis Pub/Sub integration and other planned enhancements remain future work.
 
 ## Future Enhancements
 
@@ -228,8 +260,8 @@ Final end-to-end testing and production deployment are in progress.
 
 **Priyanka Gulhane**
 
-GitHub: [priy-cpu](https://github.com/priy-cpu)
+GitHub: https://github.com/priy-cpu
 
 ---
 
-Built with React, Node.js and PostgreSQL.
+Built with React, Node.js, Express and PostgreSQL. 🏏
