@@ -260,7 +260,25 @@ Redis Pub/Sub integration and other planned enhancements remain future work.
 ## Application Preview
 
 ![Krikbuzz Live Dashboard](screenshots/krikbuzz-live-screenshot.png)
+## Application Preview
 
+### Live Dashboard
+![Live Dashboard](screenshots/krikbuzz-live-screenshot.png)
+
+### Ball-by-Ball Commentary
+![Ball Feed](screenshots/ball-by-ball-commentry.PNG)
+
+### Match Predictions
+![Predictions](screenshots/prediction.PNG)
+
+### Leaderboard
+![Leaderboard](screenshots/leaderboard.PNG)
+
+### Fan Chat
+![Fan Chat](screenshots/live-fan-chat.PNG)
+
+### Ask the Match
+![Ask Questions](screenshots/ask-questions.PNG)
 
 ## Author
 
